@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="uk" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Менеджер облікових записів</title>
+  <meta name="description" content="Локальний менеджер адрес облікових записів і зашифрованих паролів (AES-GCM + PBKDF2) із захистом сесії в оперативній пам'яті.">
+  <meta property="og:title" content="Менеджер облікових записів">
+  <meta property="og:description" content="Локальний менеджер адрес облікових записів і зашифрованих паролів (AES-GCM + PBKDF2) із захистом сесії в оперативній пам'яті.">
+  <meta property="og:type" content="website">
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-input: #f8fafc;
+      --bg-hover: #f1f5f9;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-text: #ffffff;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --danger-bg: #fef2f2;
+      --success: #16a34a;
+      --success-bg: #f0fdf4;
+      --warning: #d97706;
+      --radius-main: 12px;
+      --radius-btn: 8px;
+      --container-width: 980px;
+      color-scheme: light;
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-subtle: #0f172a;
+      --bg-input: #0f172a;
+      --bg-hover: #1e293b;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border-color: #1f2937;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-text: #ffffff;
+      --danger: #f87171;
+      --danger-hover: #ef4444;
+      --danger-bg: #450a0a;
+      --success: #4ade80;
+      --success-bg: #052e16;
+      --warning: #fbbf24;
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.18s ease, color 0.18s ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    .top-header {
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .top-header-inner {
+      max-width: var(--container-width);
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .app-title {
+      font-size: 1.125rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .app-container {
+      max-width: var(--container-width);
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+
+    .session-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 20px;
+      margin-bottom: 18px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .session-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-locked {
+      color: var(--warning);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-unlocked {
+      color: var(--success);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .lock-timer {
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-card);
+      color: var(--text-main);
+      padding: 8px 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background-color: var(--bg-hover);
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-danger-solid {
+      background-color: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-danger-solid:hover:not(:disabled) {
+      background-color: var(--danger-hover);
+      border-color: var(--danger-hover);
+    }
+
+    .btn-copied-login {
+      background-color: var(--success-bg);
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    .btn-copied-pass {
+      background-color: var(--success);
+      border-color: var(--success);
+      color: #ffffff;
+    }
+
+    .btn-icon {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+    }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      color: var(--text-main);
+      background-color: var(--bg-hover);
+    }
+
+    .btn-ghost-danger {
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .btn-ghost-danger:hover:not(:disabled) {
+      color: var(--danger);
+      background-color: var(--danger-bg);
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+    }
+
+    svg.icon {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+      flex-shrink: 0;
+    }
+
+    svg.icon-sm {
+      width: 14px;
+      height: 14px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1 1 240px;
+      max-width: 340px;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 8px 34px 8px 36px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-card);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.875rem;
+    }
+
+    .search-box input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .search-box .search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-clear-btn {
+      position: absolute;
+      right: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: none;
+    }
+
+    .search-clear-btn.visible {
+      display: inline-flex;
+    }
+
+    .vault-surface {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-main);
+      overflow: hidden;
+    }
+
+    .table-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.2fr) 172px;
+      align-items: center;
+      gap: 20px;
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--border-color);
+      background-color: var(--bg-subtle);
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .account-row {
+      padding: 15px 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.2fr) 172px;
+      align-items: center;
+      gap: 20px;
+      border-bottom: 1px solid var(--border-color);
+      transition: background-color 0.14s ease;
+    }
+
+    .account-row:last-child {
+      border-bottom: none;
+    }
+
+    .account-row:hover {
+      background-color: var(--bg-hover);
+    }
+
+    @media (max-width: 740px) {
+      .table-head {
+        display: none;
+      }
+      .account-row {
+        grid-template-columns: 1fr;
+        gap: 10px;
+        padding: 14px 16px;
+      }
+    }
+
+    .account-info {
+      min-width: 0;
+    }
+
+    .account-label {
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 500;
+      letter-spacing: normal;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .account-email {
+      font-family: inherit;
+      font-weight: 500;
+      font-size: 0.94rem;
+      letter-spacing: normal;
+      line-height: 1.4;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .password-zone {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .password-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .password-masked {
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    .password-placeholder {
+      color: var(--text-muted);
+      font-size: 0.84rem;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .copy-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding-right: 10px;
+      margin-right: 4px;
+      border-right: 1px solid var(--border-color);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 56px 24px;
+      color: var(--text-muted);
+    }
+
+    .empty-title {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
+
+    .empty-desc {
+      font-size: 0.85rem;
+      max-width: 440px;
+      margin: 0 auto;
+    }
+
+    .vault-footer {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(15, 23, 42, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .modal-box {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-main);
+      width: 100%;
+      max-width: 430px;
+      padding: 22px;
+    }
+
+    .modal-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .modal-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .form-group {
+      margin-bottom: 13px;
+    }
+
+    .form-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .form-label-row label {
+      margin-bottom: 0;
+    }
+
+    .link-btn {
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      padding: 0;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+
+    .link-btn:hover:not(:disabled) {
+      background: transparent;
+      text-decoration: underline;
+    }
+
+    .input-wrap {
+      position: relative;
+    }
+
+    .form-group input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-input);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.94rem;
+      letter-spacing: normal;
+    }
+
+    .form-group input.has-toggle {
+      padding-right: 38px;
+    }
+
+    .form-group input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .input-eye-btn {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .error-box {
+      display: none;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-btn);
+      background-color: var(--danger-bg);
+      color: var(--danger);
+      font-size: 0.82rem;
+    }
+
+    .error-box.show {
+      display: block;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 90;
+      pointer-events: none;
+    }
+
+    .drop-overlay.active {
+      display: flex;
+    }
+
+    .drop-card {
+      background-color: var(--bg-card);
+      border: 2px dashed var(--accent);
+      border-radius: var(--radius-main);
+      padding: 32px 40px;
+      text-align: center;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background-color: var(--text-main);
+      color: var(--bg-card);
+      padding: 10px 16px;
+      border-radius: var(--radius-btn);
+      font-size: 0.85rem;
+      font-weight: 500;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 200;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="dropOverlay" class="drop-overlay">
+    <div class="drop-card">
+      <div style="font-weight: 600; margin-bottom: 4px;">Відпустіть JSON-файл для розшифрування</div>
+      <div style="font-size: 0.84rem; color: var(--text-muted);">Логіни та паролі завантажаться лише в пам'ять поточної сесії</div>
+    </div>
+  </div>
+
+  <header class="top-header">
+    <div class="top-header-inner">
+      <h1 class="app-title">Менеджер облікових записів</h1>
+
+      <div class="top-controls">
+        <button id="btnLockSession" class="btn-sm" style="display: none;" title="Очистити всі дані з пам'яті браузера">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Закрити сесію
+        </button>
+
+        <button id="btnTheme" class="btn-icon" title="Змінити тему оформлення" aria-label="Змінити тему оформлення">
+          <svg id="iconSun" class="icon" style="display: none;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg id="iconMoon" class="icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+
+        <button id="btnFullscreen" class="btn-icon" title="Повноекранний режим" aria-label="Повноекранний режим">
+          <svg id="iconExpand" class="icon" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          <svg id="iconCollapse" class="icon" style="display: none;" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-container">
+    <section class="session-bar" aria-label="Стан сесії">
+      <div class="session-meta">
+        <span id="sessionStatus" class="status-locked">Сесія закрита</span>
+        <span aria-hidden="true">·</span>
+        <span id="accountCount">0 записів</span>
+        <span id="lockCountdownWrap" style="display: none;">
+          <span aria-hidden="true">·</span>
+          <span id="lockCountdown" class="lock-timer">Автоблокування 03:00</span>
+        </span>
+      </div>
+      <span>Логіни та паролі не зберігаються в браузері</span>
+    </section>
+
+    <section class="toolbar" aria-label="Панель дій та пошуку">
+      <div class="toolbar-actions">
+        <button id="btnAdd" class="btn-primary">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Додати запис
+        </button>
+        <button id="btnExportTrigger">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Експорт JSON
+        </button>
+        <button id="btnImportTrigger">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Імпорт JSON
+        </button>
+        <input type="file" id="fileInput" accept=".json,application/json" style="display: none;">
+      </div>
+
+      <div class="search-box">
+        <svg class="icon search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="searchInput" placeholder="Пошук за адресою чи описом..." aria-label="Пошук облікових записів">
+        <button type="button" id="btnClearSearch" class="search-clear-btn" aria-label="Очистити пошук" title="Очистити пошук">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <main class="vault-surface">
+      <div id="tableHead" class="table-head" style="display: none;">
+        <span>Обліковий запис і логін</span>
+        <span>Пароль у пам'яті сесії</span>
+        <span style="text-align: right;">Копіювання та дії</span>
+      </div>
+      <div id="accountsContainer"></div>
+    </main>
+
+    <footer class="vault-footer">
+      <span>AES-GCM 256-bit · PBKDF2 SHA-256 (150 000) · Лише в RAM · Автоблокування 3 хв</span>
+    </footer>
+  </div>
+
+  <!-- Модальне вікно додавання / редагування -->
+  <div id="editModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-box">
+      <h2 id="editModalTitle" class="modal-title">Новий запис</h2>
+      <p class="modal-desc">Усі дані запису (адреса/логін і пароль) зберігаються виключно в оперативній пам'яті сесії до експорту в зашифрований JSON-файл.</p>
+      <form id="editForm">
+        <input type="hidden" id="entryId">
+        <div class="form-group">
+          <label for="entryLabel">Опис / Призначення</label>
+          <input type="text" id="entryLabel" required placeholder="Наприклад: Робоча пошта або Банк">
+        </div>
+        <div class="form-group">
+          <label for="entryEmail">Електронна адреса або логін</label>
+          <input type="text" id="entryEmail" required placeholder="name@gmail.com">
+        </div>
+        <div class="form-group">
+          <div class="form-label-row">
+            <label for="entryPassword">Пароль (необов'язково)</label>
+            <button type="button" id="btnGenPass" class="link-btn">Згенерувати надійний</button>
+          </div>
+          <div class="input-wrap">
+            <input type="password" id="entryPassword" class="has-toggle" autocomplete="new-password" placeholder="Введіть пароль для зберігання в RAM">
+            <button type="button" id="btnToggleEntryPass" class="input-eye-btn" aria-label="Показати або сховати пароль">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btnCancelEdit">Скасувати</button>
+          <button type="submit" class="btn-primary">Зберегти</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальне вікно майстер-пароля -->
+  <div id="cryptoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cryptoModalTitle">
+    <div class="modal-box">
+      <h2 id="cryptoModalTitle" class="modal-title">Майстер-пароль</h2>
+      <p id="cryptoModalDesc" class="modal-desc">Введіть пароль для захисту файлу.</p>
+      <form id="cryptoForm">
+        <div class="form-group">
+          <label for="masterPasswordInput">Майстер-пароль</label>
+          <div class="input-wrap">
+            <input type="password" id="masterPasswordInput" class="has-toggle" required autocomplete="off" placeholder="Мінімум 4 символи">
+            <button type="button" id="btnToggleMasterPass" class="input-eye-btn" aria-label="Показати або сховати майстер-пароль">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="confirmPassGroup" class="form-group" style="display: none;">
+          <label for="masterPasswordConfirm">Підтвердження майстер-пароля</label>
+          <input type="password" id="masterPasswordConfirm" autocomplete="off" placeholder="Повторіть майстер-пароль">
+        </div>
+        <div id="cryptoError" class="error-box" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" id="btnCancelCrypto">Скасувати</button>
+          <button type="submit" id="btnConfirmCrypto" class="btn-primary">Підтвердити</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальне вікно підтвердження видалення -->
+  <div id="deleteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-box">
+      <h2 id="deleteModalTitle" class="modal-title">Видалити запис?</h2>
+      <p id="deleteModalDesc" class="modal-desc"></p>
+      <div class="modal-footer">
+        <button type="button" id="btnCancelDelete">Скасувати</button>
+        <button type="button" id="btnConfirmDelete" class="btn-danger-solid">Видалити</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY_THEME = 'vault_theme_v1';
+      const FILE_SIGNATURE = 'SECURE_ADDRESS_VAULT_V1';
+      const AUTO_LOCK_MS = 3 * 60 * 1000;
+
+      // Усі логіни/адреси та паролі зберігаються виключно в оперативній пам'яті (RAM)
+      let accounts = [];
+      let memorySecrets = {};
+      let lockDeadline = 0;
+      let countdownInterval = null;
+      let copiedKey = null;
+      let copiedFeedbackTimer = null;
+      let pendingCryptoAction = null;
+      let pendingImportData = null;
+      let pendingDeleteId = null;
+
+      const accountsContainer = document.getElementById('accountsContainer');
+      const tableHead = document.getElementById('tableHead');
+      const searchInput = document.getElementById('searchInput');
+      const btnClearSearch = document.getElementById('btnClearSearch');
+      const sessionStatus = document.getElementById('sessionStatus');
+      const accountCount = document.getElementById('accountCount');
+      const lockCountdownWrap = document.getElementById('lockCountdownWrap');
+      const lockCountdown = document.getElementById('lockCountdown');
+      const btnLockSession = document.getElementById('btnLockSession');
+
+      const editModal = document.getElementById('editModal');
+      const editForm = document.getElementById('editForm');
+      const entryPasswordInput = document.getElementById('entryPassword');
+      const cryptoModal = document.getElementById('cryptoModal');
+      const cryptoForm = document.getElementById('cryptoForm');
+      const masterPasswordInput = document.getElementById('masterPasswordInput');
+      const masterPasswordConfirm = document.getElementById('masterPasswordConfirm');
+      const confirmPassGroup = document.getElementById('confirmPassGroup');
+      const cryptoError = document.getElementById('cryptoError');
+      const deleteModal = document.getElementById('deleteModal');
+      const deleteModalDesc = document.getElementById('deleteModalDesc');
+      const dropOverlay = document.getElementById('dropOverlay');
+
+      const ICON_USER = '<svg class="icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+      const ICON_KEY = '<svg class="icon" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>';
+      const ICON_CHECK = '<svg class="icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>';
+      const ICON_EYE = '<svg class="icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+      const ICON_EYE_OFF = '<svg class="icon" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+      const ICON_EDIT = '<svg class="icon" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+      const ICON_TRASH = '<svg class="icon" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+
+      function generateId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+      }
+
+      async function deriveKey(password, salt) {
+        if (!window.crypto || !window.crypto.subtle) {
+          throw new Error('Web Crypto API недоступний у цьому контексті браузера.');
+        }
+        const enc = new TextEncoder();
+        const keyMaterial = await window.crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+        return window.crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: salt, iterations: 150000, hash: 'SHA-256' },
+          keyMaterial,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      }
+
+      function arrayBufferToBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+        return btoa(binary);
+      }
+
+      function base64ToArrayBuffer(base64) {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      }
+
+      async function encryptPayload(dataObject, password) {
+        const enc = new TextEncoder();
+        const salt = window.crypto.getRandomValues(new Uint8Array(16));
+        const iv = window.crypto.getRandomValues(new Uint8Array(12));
+        const key = await deriveKey(password, salt);
+        const encryptedBuffer = await window.crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv: iv },
+          key,
+          enc.encode(JSON.stringify(dataObject))
+        );
+        return {
+          app: FILE_SIGNATURE,
+          exportedAt: new Date().toISOString(),
+          salt: arrayBufferToBase64(salt),
+          iv: arrayBufferToBase64(iv),
+          payload: arrayBufferToBase64(encryptedBuffer)
+        };
+      }
+
+      async function decryptPayload(encryptedJson, password) {
+        if (!encryptedJson || encryptedJson.app !== FILE_SIGNATURE || !encryptedJson.salt || !encryptedJson.iv || !encryptedJson.payload) {
+          throw new Error('Невірний формат файлу JSON.');
+        }
+        const key = await deriveKey(password, base64ToArrayBuffer(encryptedJson.salt));
+        try {
+          const decryptedBuffer = await window.crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: base64ToArrayBuffer(encryptedJson.iv) },
+            key,
+            base64ToArrayBuffer(encryptedJson.payload)
+          );
+          return JSON.parse(new TextDecoder().decode(decryptedBuffer));
+        } catch (e) {
+          throw new Error('Невірний майстер-пароль або пошкоджений файл.');
+        }
+      }
+
+      function generateSecurePassword(length) {
+        const targetLength = length || 18;
+        const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        const lower = 'abcdefghijkmnopqrstuvwxyz';
+        const digits = '23456789';
+        const symbols = '!@#$%^&*-_=+?';
+        const all = upper + lower + digits + symbols;
+        const pick = (set) => {
+          const buf = new Uint32Array(1);
+          window.crypto.getRandomValues(buf);
+          return set[buf[0] % set.length];
+        };
+        const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+        while (chars.length < targetLength) chars.push(pick(all));
+        for (let i = chars.length - 1; i > 0; i--) {
+          const buf = new Uint32Array(1);
+          window.crypto.getRandomValues(buf);
+          const j = buf[0] % (i + 1);
+          const tmp = chars[i];
+          chars[i] = chars[j];
+          chars[j] = tmp;
+        }
+        return chars.join('');
+      }
+
+      function hasSessionData() {
+        return accounts.length > 0 || Object.keys(memorySecrets).length > 0;
+      }
+
+      function formatTime(ms) {
+        const s = Math.max(0, Math.ceil(ms / 1000));
+        return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      }
+
+      function updateSessionUI() {
+        accountCount.textContent = accounts.length + ' записів';
+        if (hasSessionData()) {
+          const remaining = Math.max(0, lockDeadline - Date.now());
+          sessionStatus.textContent = 'Сесія активна в RAM';
+          sessionStatus.className = 'status-unlocked';
+          lockCountdown.textContent = 'Автоблокування ' + formatTime(remaining);
+          lockCountdownWrap.style.display = 'inline';
+          btnLockSession.style.display = 'inline-flex';
+        } else {
+          sessionStatus.textContent = 'Сесія закрита';
+          sessionStatus.className = 'status-locked';
+          lockCountdownWrap.style.display = 'none';
+          btnLockSession.style.display = 'none';
+        }
+      }
+
+      function lockSession(silent, customMsg) {
+        accounts = [];
+        memorySecrets = {};
+        searchInput.value = '';
+        btnClearSearch.classList.remove('visible');
+        editModal.classList.remove('active');
+        deleteModal.classList.remove('active');
+        pendingDeleteId = null;
+        lockDeadline = 0;
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+        updateSessionUI();
+        renderAccounts();
+        if (!silent) {
+          showToast(customMsg || "Сесію закрито. Усі адреси та паролі очищено з пам'яті.");
+        }
+      }
+
+      function resetIdleTimer() {
+        if (!hasSessionData()) return;
+        lockDeadline = Date.now() + AUTO_LOCK_MS;
+        if (!countdownInterval) {
+          countdownInterval = setInterval(() => {
+            if (!hasSessionData()) {
+              clearInterval(countdownInterval);
+              countdownInterval = null;
+              return;
+            }
+            if (Date.now() >= lockDeadline) {
+              lockSession(false, "Автоблокування: усі дані очищено з пам'яті через 3 хвилини бездіяльності.");
+            } else {
+              updateSessionUI();
+            }
+          }, 500);
+        }
+        updateSessionUI();
+      }
+
+      async function writeClipboardText(text) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch (e) {
+            // Fallback for file:// contexts where Clipboard API may be restricted
+          }
+        }
+        try {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          area.style.pointerEvents = 'none';
+          document.body.appendChild(area);
+          area.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(area);
+          return ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      async function copyTextSafely(text, label, feedbackKey) {
+        if (!text) return;
+        const ok = await writeClipboardText(text);
+        if (ok) {
+          resetIdleTimer();
+          copiedKey = feedbackKey;
+          renderAccounts();
+          clearTimeout(copiedFeedbackTimer);
+          copiedFeedbackTimer = setTimeout(() => {
+            copiedKey = null;
+            renderAccounts();
+          }, 1600);
+          showToast(label + ' скопійовано');
+        } else {
+          showToast('Не вдалося скопіювати в буфер обміну');
+        }
+      }
+
+      function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+
+      function renderAccounts() {
+        const query = searchInput.value.trim().toLowerCase();
+        btnClearSearch.classList.toggle('visible', searchInput.value.length > 0);
+        const filtered = accounts.filter((acc) =>
+          acc.label.toLowerCase().includes(query) || acc.email.toLowerCase().includes(query)
+        );
+        updateSessionUI();
+        tableHead.style.display = filtered.length > 0 ? '' : 'none';
+
+        if (accounts.length === 0) {
+          accountsContainer.innerHTML =
+            '<div class="empty-state">' +
+              '<div class="empty-title">Сховище порожнє в поточній сесії</div>' +
+              '<div class="empty-desc">Скористайтеся кнопкою «Імпорт JSON» зверху (або перетягніть файл на сторінку), щоб розшифрувати логіни та паролі в RAM, чи додайте новий запис.</div>' +
+            '</div>';
+          return;
+        }
+
+        if (filtered.length === 0) {
+          accountsContainer.innerHTML =
+            '<div class="empty-state">' +
+              '<div class="empty-title">За вашим запитом нічого не знайдено</div>' +
+              '<div class="empty-desc">Спробуйте змінити ключове слово або очистити поле пошуку.</div>' +
+            '</div>';
+          return;
+        }
+
+        accountsContainer.innerHTML = filtered.map((acc) => {
+          const secret = memorySecrets[acc.id];
+          const hasPass = secret && Boolean(secret.password);
+          const isVisible = hasPass && secret.visible;
+          const emailCopied = copiedKey === 'email:' + acc.id;
+          const passCopied = copiedKey === 'pass:' + acc.id;
+          const safeId = escapeHtml(acc.id);
+
+          return (
+            '<article class="account-row" data-id="' + safeId + '">' +
+              '<div class="account-info">' +
+                '<div class="account-label">' + escapeHtml(acc.label) + '</div>' +
+                '<div class="account-email" title="' + escapeHtml(acc.email) + '">' + escapeHtml(acc.email) + '</div>' +
+              '</div>' +
+              '<div class="password-zone">' +
+                (hasPass
+                  ? '<span class="password-value ' + (isVisible ? '' : 'password-masked') + '">' + (isVisible ? escapeHtml(secret.password) : '••••••••••••') + '</span>' +
+                    '<button type="button" class="btn-icon btn-ghost" data-action="toggle-pass" data-id="' + safeId + '" title="' + (isVisible ? 'Сховати пароль' : 'Показати пароль') + '" aria-label="' + (isVisible ? 'Сховати пароль' : 'Показати пароль') + '">' +
+                      (isVisible ? ICON_EYE_OFF : ICON_EYE) +
+                    '</button>'
+                  : '<span class="password-placeholder">Пароль не задано</span>') +
+              '</div>' +
+              '<div class="row-actions">' +
+                '<div class="copy-group" role="group" aria-label="Швидке копіювання">' +
+                  '<button type="button" class="btn-icon ' + (emailCopied ? 'btn-copied-login' : '') + '" data-action="copy-email" data-id="' + safeId + '" title="' + (emailCopied ? 'Логін скопійовано' : 'Копіювати логін / адресу') + '" aria-label="Копіювати логін">' +
+                    (emailCopied ? ICON_CHECK : ICON_USER) +
+                  '</button>' +
+                  '<button type="button" class="btn-icon ' + (passCopied ? 'btn-copied-pass' : (hasPass ? 'btn-primary' : '')) + '" ' + (hasPass ? '' : 'disabled') + ' data-action="copy-pass" data-id="' + safeId + '" title="' + (!hasPass ? 'Пароль не задано' : (passCopied ? 'Пароль скопійовано' : 'Копіювати пароль')) + '" aria-label="Копіювати пароль">' +
+                    (passCopied ? ICON_CHECK : ICON_KEY) +
+                  '</button>' +
+                '</div>' +
+                '<button type="button" class="btn-icon btn-ghost" data-action="edit" data-id="' + safeId + '" title="Редагувати запис" aria-label="Редагувати запис">' +
+                  ICON_EDIT +
+                '</button>' +
+                '<button type="button" class="btn-icon btn-ghost-danger" data-action="delete" data-id="' + safeId + '" title="Видалити запис" aria-label="Видалити запис">' +
+                  ICON_TRASH +
+                '</button>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join('');
+      }
+
+      accountsContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        const id = btn.getAttribute('data-id');
+        if (!id) return;
+
+        if (action === 'copy-email') {
+          const acc = accounts.find((a) => a.id === id);
+          if (acc) copyTextSafely(acc.email, 'Логін', 'email:' + id);
+        } else if (action === 'copy-pass') {
+          const secret = memorySecrets[id];
+          if (secret && secret.password) copyTextSafely(secret.password, 'Пароль', 'pass:' + id);
+        } else if (action === 'toggle-pass') {
+          if (memorySecrets[id]) {
+            resetIdleTimer();
+            memorySecrets[id].visible = !memorySecrets[id].visible;
+            renderAccounts();
+          }
+        } else if (action === 'edit') {
+          openEditModal(id);
+        } else if (action === 'delete') {
+          requestDeleteAccount(id);
+        }
+      });
+
+      function requestDeleteAccount(id) {
+        const acc = accounts.find((a) => a.id === id);
+        if (!acc) return;
+        pendingDeleteId = id;
+        deleteModalDesc.textContent = 'Ви дійсно бажаєте видалити «' + acc.label + '» (' + acc.email + ') із поточної сесії? Щоб закріпити зміни на диску, оновіть експорт JSON.';
+        deleteModal.classList.add('active');
+      }
+
+      document.getElementById('btnCancelDelete').addEventListener('click', () => {
+        pendingDeleteId = null;
+        deleteModal.classList.remove('active');
+      });
+      deleteModal.addEventListener('mousedown', (e) => {
+        if (e.target === deleteModal) {
+          pendingDeleteId = null;
+          deleteModal.classList.remove('active');
+        }
+      });
+      document.getElementById('btnConfirmDelete').addEventListener('click', () => {
+        if (pendingDeleteId) {
+          accounts = accounts.filter((a) => a.id !== pendingDeleteId);
+          delete memorySecrets[pendingDeleteId];
+          pendingDeleteId = null;
+          deleteModal.classList.remove('active');
+          if (!hasSessionData()) {
+            lockDeadline = 0;
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+          }
+          renderAccounts();
+          showToast('Запис видалено із сесії. Оновіть експорт JSON.');
+        }
+      });
+
+      function openEditModal(id) {
+        const title = document.getElementById('editModalTitle');
+        const idInput = document.getElementById('entryId');
+        const labelInput = document.getElementById('entryLabel');
+        const emailInput = document.getElementById('entryEmail');
+
+        entryPasswordInput.type = 'password';
+        if (id) {
+          const acc = accounts.find((a) => a.id === id);
+          if (!acc) return;
+          title.textContent = 'Редагувати запис';
+          idInput.value = acc.id;
+          labelInput.value = acc.label;
+          emailInput.value = acc.email;
+          entryPasswordInput.value = memorySecrets[acc.id] ? memorySecrets[acc.id].password : '';
+        } else {
+          title.textContent = 'Додати обліковий запис';
+          idInput.value = '';
+          labelInput.value = '';
+          emailInput.value = '';
+          entryPasswordInput.value = '';
+        }
+        editModal.classList.add('active');
+        labelInput.focus();
+      }
+
+      document.getElementById('btnGenPass').addEventListener('click', () => {
+        entryPasswordInput.value = generateSecurePassword(18);
+        entryPasswordInput.type = 'text';
+      });
+
+      document.getElementById('btnToggleEntryPass').addEventListener('click', () => {
+        entryPasswordInput.type = entryPasswordInput.type === 'password' ? 'text' : 'password';
+      });
+
+      document.getElementById('btnToggleMasterPass').addEventListener('click', () => {
+        const nextType = masterPasswordInput.type === 'password' ? 'text' : 'password';
+        masterPasswordInput.type = nextType;
+        masterPasswordConfirm.type = nextType;
+      });
+
+      editForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('entryId').value || generateId();
+        const label = document.getElementById('entryLabel').value.trim();
+        const email = document.getElementById('entryEmail').value.trim();
+        const password = entryPasswordInput.value;
+        if (!label || !email) return;
+
+        const idx = accounts.findIndex((a) => a.id === id);
+        if (idx >= 0) accounts[idx] = { id: id, label: label, email: email };
+        else accounts.push({ id: id, label: label, email: email });
+
+        if (password) {
+          memorySecrets[id] = { password: password, visible: false };
+        } else if (memorySecrets[id]) {
+          delete memorySecrets[id];
+        }
+
+        resetIdleTimer();
+        editModal.classList.remove('active');
+        renderAccounts();
+        showToast("Збережено в пам'яті сесії. Оновіть експорт JSON.");
+      });
+
+      document.getElementById('btnAdd').addEventListener('click', () => openEditModal(null));
+      document.getElementById('btnCancelEdit').addEventListener('click', () => editModal.classList.remove('active'));
+      editModal.addEventListener('mousedown', (e) => {
+        if (e.target === editModal) editModal.classList.remove('active');
+      });
+
+      function showCryptoError(msg) {
+        cryptoError.textContent = msg;
+        cryptoError.classList.add('show');
+      }
+
+      function clearCryptoError() {
+        cryptoError.textContent = '';
+        cryptoError.classList.remove('show');
+      }
+
+      function openCryptoModal(action, title, desc) {
+        pendingCryptoAction = action;
+        document.getElementById('cryptoModalTitle').textContent = title;
+        document.getElementById('cryptoModalDesc').textContent = desc;
+        masterPasswordInput.value = '';
+        masterPasswordConfirm.value = '';
+        masterPasswordInput.type = 'password';
+        masterPasswordConfirm.type = 'password';
+        confirmPassGroup.style.display = action === 'export' ? 'block' : 'none';
+        masterPasswordConfirm.required = action === 'export';
+        document.getElementById('btnConfirmCrypto').textContent = action === 'export' ? 'Зашифрувати і зберегти' : 'Розшифрувати';
+        clearCryptoError();
+        cryptoModal.classList.add('active');
+        masterPasswordInput.focus();
+      }
+
+      document.getElementById('btnExportTrigger').addEventListener('click', () => {
+        if (!accounts.length) {
+          showToast('Немає записів для експорту');
+          return;
+        }
+        openCryptoModal(
+          'export',
+          'Експорт у зашифрований JSON',
+          'Файл шифрується алгоритмом AES-GCM 256-bit (PBKDF2 · 150 000). Без майстер-пароля дані неможливо відновити.'
+        );
+      });
+
+      function handleImportFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            pendingImportData = JSON.parse(String(ev.target.result || ''));
+            openCryptoModal(
+              'import',
+              'Розшифрування файлу JSON',
+              'Файл «' + file.name + '» завантажено. Введіть майстер-пароль для розшифрування всіх записів у RAM.'
+            );
+          } catch (err) {
+            showToast('Помилка: обраний файл не є коректним JSON.');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      document.getElementById('btnImportTrigger').addEventListener('click', () => document.getElementById('fileInput').click());
+      document.getElementById('fileInput').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        handleImportFile(file);
+      });
+
+      document.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropOverlay.classList.add('active');
+      });
+      document.addEventListener('dragleave', (e) => {
+        if (e.relatedTarget === null) dropOverlay.classList.remove('active');
+      });
+      document.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropOverlay.classList.remove('active');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) {
+          if (!file.name.toLowerCase().endsWith('.json')) {
+            showToast('Перетягніть зашифрований файл із розширенням .json');
+            return;
+          }
+          handleImportFile(file);
+        }
+      });
+
+      cryptoForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearCryptoError();
+        const masterPass = masterPasswordInput.value;
+        if (masterPass.length < 4) {
+          showCryptoError('Майстер-пароль має містити щонайменше 4 символи.');
+          return;
+        }
+        if (pendingCryptoAction === 'export' && masterPasswordConfirm.value !== masterPass) {
+          showCryptoError('Введені майстер-паролі не збігаються.');
+          return;
+        }
+
+        const btnConfirm = document.getElementById('btnConfirmCrypto');
+        btnConfirm.disabled = true;
+        try {
+          if (pendingCryptoAction === 'export') {
+            const bundle = accounts.map((acc) => ({
+              id: acc.id,
+              label: acc.label,
+              email: acc.email,
+              password: memorySecrets[acc.id] ? memorySecrets[acc.id].password : ''
+            }));
+            const encryptedObj = await encryptPayload(bundle, masterPass);
+            const blob = new Blob([JSON.stringify(encryptedObj, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'vault_' + new Date().toISOString().slice(0, 10) + '.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            cryptoModal.classList.remove('active');
+            showToast('Зашифрований файл JSON збережено');
+          } else if (pendingCryptoAction === 'import' && pendingImportData) {
+            const list = await decryptPayload(pendingImportData, masterPass);
+            if (!Array.isArray(list)) throw new Error('Пошкоджена структура даних.');
+            let importedCount = 0;
+            list.forEach((item) => {
+              if (!item || typeof item.email !== 'string' || !item.email.trim()) return;
+              const cleanEmail = item.email.trim();
+              const cleanLabel = typeof item.label === 'string' && item.label.trim() ? item.label.trim() : cleanEmail;
+              let existing = accounts.find((a) => (item.id && a.id === item.id) || a.email.toLowerCase() === cleanEmail.toLowerCase());
+              if (!existing) {
+                existing = { id: (typeof item.id === 'string' && item.id.trim()) ? item.id.trim() : generateId(), label: cleanLabel, email: cleanEmail };
+                accounts.push(existing);
+              } else {
+                existing.label = cleanLabel;
+                existing.email = cleanEmail;
+              }
+              if (typeof item.password === 'string' && item.password.length > 0) {
+                memorySecrets[existing.id] = { password: item.password, visible: false };
+              }
+              importedCount++;
+            });
+            pendingImportData = null;
+            cryptoModal.classList.remove('active');
+            if (accounts.length > 0) resetIdleTimer();
+            renderAccounts();
+            showToast('Розшифровано ' + importedCount + " записів у пам'ять сесії");
+          }
+        } catch (err) {
+          showCryptoError((err && err.message) ? err.message : 'Помилка криптографічної операції.');
+        } finally {
+          btnConfirm.disabled = false;
+        }
+      });
+
+      document.getElementById('btnCancelCrypto').addEventListener('click', () => {
+        pendingImportData = null;
+        cryptoModal.classList.remove('active');
+      });
+      cryptoModal.addEventListener('mousedown', (e) => {
+        if (e.target === cryptoModal) {
+          pendingImportData = null;
+          cryptoModal.classList.remove('active');
+        }
+      });
+
+      btnLockSession.addEventListener('click', () => lockSession(false));
+
+      /* Тема: автовизначення за системною темою (prefers-color-scheme), якщо ще не задано ручний вибір */
+      function getSavedTheme() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY_THEME);
+          return saved === 'dark' || saved === 'light' ? saved : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function getSystemTheme() {
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+
+      function applyTheme(theme, persist) {
+        document.documentElement.setAttribute('data-theme', theme);
+        if (persist) {
+          try {
+            localStorage.setItem(STORAGE_KEY_THEME, theme);
+          } catch (e) {}
+        }
+        document.getElementById('iconSun').style.display = theme === 'dark' ? 'block' : 'none';
+        document.getElementById('iconMoon').style.display = theme === 'dark' ? 'none' : 'block';
+      }
+
+      document.getElementById('btnTheme').addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme');
+        applyTheme(current === 'dark' ? 'light' : 'dark', true);
+      });
+
+      if (window.matchMedia) {
+        const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSystemThemeChange = (e) => {
+          if (getSavedTheme() === null) applyTheme(e.matches ? 'dark' : 'light', false);
+        };
+        if (typeof systemDarkQuery.addEventListener === 'function') {
+          systemDarkQuery.addEventListener('change', onSystemThemeChange);
+        } else if (typeof systemDarkQuery.addListener === 'function') {
+          systemDarkQuery.addListener(onSystemThemeChange);
+        }
+      }
+
+      /* Повноекранний режим */
+      function syncFullscreenIcons() {
+        const isFs = Boolean(document.fullscreenElement);
+        document.getElementById('iconExpand').style.display = isFs ? 'none' : 'block';
+        document.getElementById('iconCollapse').style.display = isFs ? 'block' : 'none';
+      }
+
+      document.getElementById('btnFullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          if (document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      });
+      document.addEventListener('fullscreenchange', syncFullscreenIcons);
+
+      searchInput.addEventListener('input', renderAccounts);
+      btnClearSearch.addEventListener('click', () => {
+        searchInput.value = '';
+        renderAccounts();
+        searchInput.focus();
+      });
+
+      let toastTimeout = null;
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toast.classList.remove('show'), 3200);
+      }
+
+      ['pointerdown', 'keydown'].forEach((evt) => {
+        document.addEventListener(evt, () => {
+          if (hasSessionData()) resetIdleTimer();
+        });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          editModal.classList.remove('active');
+          cryptoModal.classList.remove('active');
+          deleteModal.classList.remove('active');
+          pendingImportData = null;
+          pendingDeleteId = null;
+        } else if (
+          e.key === '/' &&
+          document.activeElement.tagName !== 'INPUT' &&
+          !editModal.classList.contains('active') &&
+          !cryptoModal.classList.contains('active') &&
+          !deleteModal.classList.contains('active')
+        ) {
+          e.preventDefault();
+          searchInput.focus();
+        }
+      });
+
+      applyTheme(getSavedTheme() || getSystemTheme(), false);
+      syncFullscreenIcons();
+      renderAccounts();
+    })();
+  </script>
+</body>
+</html>
